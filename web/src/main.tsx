@@ -1,3 +1,4 @@
+import { loginNotice, type LoginState, type Bootstrap } from "./login-state";
 import { terminalConnection, type TerminalData } from "./terminal-connection";
 import { SessionRename } from "./session-rename";
 import { followKeyboard } from "./keyboard-viewport";
@@ -320,8 +321,9 @@ function ActionStatus({
 
 function App() {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
+  const [loginReason, setLoginReason] = useState<string | undefined>();
   const [unreachable, setUnreachable] = useState(false);
-  const authentication = useRef<Promise<{ authenticated: boolean }> | null>(
+  const authentication = useRef<Promise<Bootstrap> | null>(
     null,
   );
   const retryConnection = useRef(() => {});
@@ -412,7 +414,9 @@ function App() {
       setPath(location.pathname);
     };
     const connection = () => setOnline(navigator.onLine);
-    const unauthorized = () => {
+    const unauthorized = (event: Event) => {
+      authentication.current = null;
+      setLoginReason((event as CustomEvent<{reason?: string}>).detail?.reason);
       setAuthenticated(false);
       setSessions([]);
       setDevices([]);
@@ -428,12 +432,12 @@ function App() {
         // history, localStorage, service-worker caches and API query strings.
         history.replaceState({}, "", location.pathname + location.search);
         setAuthenticated(null);
-        authentication.current = post<{ authenticated: boolean }>(
+        authentication.current = post<Bootstrap>(
           "/api/login/qr/redeem",
           { code },
         );
       } else if (!authentication.current) {
-        authentication.current = api<{ authenticated: boolean }>(
+        authentication.current = api<Bootstrap>(
           "/api/bootstrap",
         );
       }
@@ -441,6 +445,8 @@ function App() {
       request
         .then((v) => {
           if (authentication.current !== request) return;
+          if (v.authenticated) writeLocal("login-state", "signed-in");
+          setLoginReason(v.authenticated ? undefined : v.reason);
           setAuthenticated(v.authenticated);
           setError("");
         })
@@ -823,7 +829,12 @@ function App() {
     return (
       <Login
         error={error}
+        notice={loginNotice(loginReason, readLocal<LoginState>("login-state", ""))}
         onLogin={() => {
+          authentication.current = Promise.resolve({authenticated: true});
+          writeLocal("login-state", "signed-in");
+          setLoginReason(undefined);
+          setError("");
           setAuthenticated(true);
           setLoading(true);
         }}
@@ -1013,6 +1024,10 @@ function App() {
             onLogout={async () => {
               await post("/api/logout");
               forgetValidated();
+              authentication.current = null;
+              writeLocal("login-state", "signed-out");
+              setLoginReason(undefined);
+              setError("");
               setAuthenticated(false);
             }}
           />
@@ -1104,7 +1119,7 @@ function Navigation({
     </>
   );
 }
-function Login({ onLogin, error }: { onLogin: () => void; error: string }) {
+function Login({ onLogin, error, notice }: { onLogin: () => void; error: string; notice: ReturnType<typeof loginNotice> }) {
   const [token, setToken] = useState(""),
     [busy, setBusy] = useState(false),
     [failure, setFailure] = useState("");
@@ -1112,21 +1127,21 @@ function Login({ onLogin, error }: { onLogin: () => void; error: string }) {
     <div className="login-page">
       <div className="login-card">
         <Brand />
-        <h1>
-          {t("你的 Agent，")}<br />
-          {t("随时在手边。")}</h1>
-        <p>
-          {t("连接私有工作空间，继续各台设备上的 Claude Code 与 Codex 原生会话。")}</p>
+        <h1>{notice.title}</h1>
+        <p role="status">{notice.message}</p>
+        <p className="small">{t("登录会长期保留，直到你主动退出或撤销。清除浏览器数据后需要重新登录。")}</p>
+        {(failure || error) && <p className="form-error" role="alert">{failure || error}</p>}
+        <div className="notice">
+          <strong>{t("连接手机或其他浏览器")}</strong>
+          <p>{t("在任意已登录的电脑或手机上打开「手机访问」，点击「生成手机登录二维码」，再用另一部手机的相机扫码。")}</p>
+        </div>
         <div className="notice">
           <strong>{t("在安装控制端的 Mac 上")}</strong>
           <p>{t("打开本机控制台，管理电脑并生成手机登录二维码。")}</p>
           <a className="button primary" href="pocket-agents://open">{t("打开本机控制台")}{" "}<Icon name="arrow" /></a>
           <p className="small">{t("首次打开请允许浏览器唤起应用。也可在 Finder 的用户「应用程序」中双击 Pocket Agents。此入口仅用于已安装控制端的 Mac。")}</p>
         </div>
-        <div className="notice">
-          <strong>{t("连接手机或其他浏览器")}</strong>
-          <p>{t("在任意已登录的电脑或手机上打开「手机访问」，点击「生成手机登录二维码」，再用另一部手机的相机扫码。")}</p>
-        </div>
+
         <details><summary>{t("安装与恢复帮助")}</summary><p>{t("尚未安装控制端时，需要先在自己的电脑安装。Linux 或无桌面服务器可使用安装后生成的一次性登录链接；已有安装可运行")}{" "}<code>pocket open</code> {" "}{t("恢复入口。")}</p></details>
         <details>
           <summary>{t("使用访问口令登录")}</summary>
@@ -1161,11 +1176,6 @@ function Login({ onLogin, error }: { onLogin: () => void; error: string }) {
             </button>
           </form>
         </details>
-        {(failure || error) && (
-          <p className="form-error" role="alert">
-            {failure || error}
-          </p>
-        )}
         <div className="login-foot">
           <Icon name="wifi" size={16} />
           {t("手机与控制端需在同一个 Tailscale 网络中")}</div>

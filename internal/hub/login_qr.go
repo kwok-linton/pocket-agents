@@ -65,8 +65,8 @@ func (h *Hub) redeemLoginQR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := config.Random()
-	expires, _ := json.Marshal(time.Now().Add(30 * 24 * time.Hour))
-	if _, err = tx.Exec("INSERT INTO kv VALUES(?,?)", "auth:"+config.Hash(token), expires); err == nil {
+	grant, _ := json.Marshal(browserLogin{Persistent: true})
+	if _, err = tx.Exec("INSERT INTO kv VALUES(?,?)", "auth:"+config.Hash(token), grant); err == nil {
 		_, err = tx.Exec("DELETE FROM kv WHERE key=?", loginQRSlot)
 	}
 	if err == nil {
@@ -76,13 +76,15 @@ func (h *Hub) redeemLoginQR(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, "unable to complete one-time login")
 		return
 	}
-	h.touchClient(r, config.Hash(token), time.Now().Add(30*24*time.Hour))
+	h.touchClient(r, config.Hash(token), nil)
 	h.sessionCookie(w, r, token)
 	reply(w, map[string]bool{"authenticated": true})
 }
 
+// Renew on authenticated HTTP responses, within browsers' 400-day cap.
+// The server grant itself has no expiry; clearing browser data still requires login.
 func (h *Hub) sessionCookie(w http.ResponseWriter, r *http.Request, token string) {
-	http.SetCookie(w, &http.Cookie{Name: "pocket_session", Value: token, Path: "/", HttpOnly: true, Secure: r.TLS != nil || (strings.HasPrefix(h.C.PublicURL, "https://") && !loopbackHost(r.Host)), SameSite: http.SameSiteStrictMode, MaxAge: 30 * 24 * 3600})
+	http.SetCookie(w, &http.Cookie{Name: "pocket_session", Value: token, Path: "/", HttpOnly: true, Secure: r.TLS != nil || (strings.HasPrefix(h.C.PublicURL, "https://") && !loopbackHost(r.Host)), SameSite: http.SameSiteStrictMode, MaxAge: 400 * 24 * 3600})
 }
 
 func loopbackHost(host string) bool {

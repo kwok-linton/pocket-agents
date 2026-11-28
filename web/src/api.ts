@@ -3,7 +3,8 @@ import { applyHistoryDelta } from "./history-sync.ts";
 import type { History } from "./types.ts";
 export class APIError extends Error {
   status: number;
-  constructor(message: string, status: number) { super(message); this.status = status; }
+  reason?: string;
+  constructor(message: string, status: number, reason?: string) { super(message); this.status = status; this.reason = reason; }
 }
 const validated = new Map<string, { tag: string; body: unknown }>();
 type Read = { controller: AbortController; promise: Promise<unknown>; consumers: number };
@@ -81,12 +82,12 @@ async function request<T>(path: string, options: RequestInit, generation: number
       let body: unknown;
       try { body = text ? JSON.parse(text) : null; } catch { body = null; }
       if (!response.ok) {
+        const detail = body as { error?: string; message?: string; reason?: string } | null;
         if (response.status === 401) {
           forgetValidated();
-          window.dispatchEvent(new Event("pocket:unauthorized"));
+          window.dispatchEvent(new CustomEvent("pocket:unauthorized", {detail: {reason: detail?.reason}}));
         }
-        const detail = body as { error?: string; message?: string } | null;
-        throw new APIError(tServer(detail?.error || detail?.message) || t("请求失败（{0}）", { 0: response.status }), response.status);
+        throw new APIError(tServer(detail?.error || detail?.message) || t("请求失败（{0}）", { 0: response.status }), response.status, detail?.reason);
       }
       if (read && response.headers.get("X-Pocket-History-Delta") === "1") {
         body = applyHistoryDelta(known?.body as History | undefined, known?.tag, body);

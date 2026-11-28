@@ -1260,7 +1260,7 @@ label > select {
   max-width: 430px;
 }
 .login-card > .brand {
-  margin-bottom: 50px;
+  margin-bottom: 24px;
 }
 .login-card > .eyebrow {
   font-size: 9px;
@@ -2030,10 +2030,10 @@ label > select {
     padding: 27px;
   }
   .login-card > .brand {
-    margin-bottom: 43px;
+    margin-bottom: 24px;
   }
   .login-card h1 {
-    font-size: 36px;
+    font-size: 30px;
   }
   .login-card form input {
     font-size: 16px;

@@ -56,3 +56,25 @@ The interactive inbox and own-child hook remain peer channels in Claude's model 
 Idle interactive conversations can explicitly restart under the native background supervisor while retaining the session ID. Native terminal input then supplies real user messages and permission interaction. The UI discloses the restart and runtime-state limitations before the action. Native `/bg` in the original terminal is the alternative for provider-managed migration. Busy/waiting instances are left alone; unknown stop/launch outcomes never trigger a resend or a second writer.
 
 Resume validation accepts the first main-session workspace as well as the latest recorded cwd: shell navigation changes transcript cwd without changing the live session's launch directory. Both are resolved through migration aliases; unrelated directories remain rejected, and takeover still requires the exact live owner's directory. Regression coverage includes nested shell cwd and migrated launch aliases.
+
+
+## Persistent browser login
+
+Browser logins no longer expire after 30 days. Both token and QR login create a
+persistent server grant, valid until logout or explicit browser-access revocation.
+A still-valid legacy login becomes persistent on its next authenticated request;
+expired and revoked grants are not restored. Browser management displays durable
+logins without an expiry date.
+
+Authenticated HTTP responses renew the HttpOnly, SameSite cookie for 400 days,
+within the [documented browser cookie limit](https://developer.chrome.com/blog/cookie-max-age-expires/).
+The server grant has no deadline, but browsers can clear login data independently;
+clearing website data or returning after the browser has discarded its cookie
+requires signing in again. No bearer token is stored in localStorage.
+
+The login screen explains known legacy expiry, invalid/revoked credentials,
+missing browser data after a previous login, and explicit logout. When neither a
+cookie nor the non-secret previous-login marker exists, it reports that this
+browser is not signed in without guessing why. Network or authentication-storage
+failures remain retryable connection failures, not sign-outs. Five-minute,
+single-use QR codes remain separate from the lifetime of an established login.

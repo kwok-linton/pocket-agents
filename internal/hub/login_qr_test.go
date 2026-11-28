@@ -135,6 +135,13 @@ func TestLoginQRSingleUseReplacementExpiryAndCookie(t *testing.T) {
 		}
 		accepted++
 		cookies := w.Result().Cookies()
+		if len(cookies) != 1 || cookies[0].MaxAge != 400*24*3600 {
+			t.Fatal("QR login still has short browser retention")
+		}
+		grant, err := h.loadBrowserLogin(config.Hash(cookies[0].Value))
+		if err != nil || !grant.Persistent || grant.ExpiresAt != nil {
+			t.Fatal("QR login grant must not expire", err)
+		}
 		if len(cookies) != 1 || !cookies[0].HttpOnly || !cookies[0].Secure || cookies[0].SameSite != http.SameSiteStrictMode || cookies[0].Value == h.Owner || cookies[0].Value == code {
 			t.Fatal("unsafe QR-issued session cookie")
 		}

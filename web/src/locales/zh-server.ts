@@ -260,4 +260,6 @@ export const zhFromServer: Record<string, string> = {
   "working directory: ": "工作目录：",
   "workspace-relative path required": "需要相对于工作目录的路径",
   "wrong target node": "目标AI执行设备不正确",
+  "unable to check browser login": "暂时无法检查登录状态，请稍后重试。",
+  "unable to revoke browser login": "退出登录未完成，请稍后重试。",
 };

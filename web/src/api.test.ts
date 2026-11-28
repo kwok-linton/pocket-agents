@@ -131,3 +131,23 @@ test("history delta updates changed messages and repairs a missing base with one
     assert.deepEqual(headers,[null,'"v1"','"v2"',null]);
   } finally {forgetValidated();globalThis.fetch=previous;}
 });
+
+test("authorization failure carries a reason; network and server errors never dispatch logout", async () => {
+  const previousFetch=globalThis.fetch;
+  const previousWindow=(globalThis as any).window;
+  const events: CustomEvent[]=[];
+  (globalThis as any).window={dispatchEvent(event:CustomEvent){events.push(event);}};
+  try {
+    forgetValidated();
+    globalThis.fetch=(async()=>new Response(JSON.stringify({error:"owner authentication required",reason:"expired"}),{status:401})) as typeof fetch;
+    await assert.rejects(api("/api/auth-reason"), {status:401,reason:"expired"});
+    assert.equal(events.length,1);
+    assert.equal(events[0].detail.reason,"expired");
+    events.length=0;
+    globalThis.fetch=(async()=>new Response('{}',{status:503})) as typeof fetch;
+    await assert.rejects(api("/api/auth-outage"),{status:503});
+    globalThis.fetch=(async()=>{throw new TypeError("Failed to fetch")}) as typeof fetch;
+    await assert.rejects(api("/api/auth-offline"),{name:"TypeError"});
+    assert.equal(events.length,0);
+  } finally {forgetValidated();globalThis.fetch=previousFetch;(globalThis as any).window=previousWindow;}
+});

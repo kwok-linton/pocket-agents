@@ -2,7 +2,7 @@ import { t } from "./i18n.ts";
 import {useEffect,useState} from 'react';
 import {api,post} from './api';
 import type {Device} from './types';
-type Client={id:string;name:string;userAgent:string;createdAt:string;lastSeen:string;expiresAt:string;current:boolean};
+type Client={id:string;name:string;userAgent:string;createdAt:string;lastSeen:string;expiresAt?:string;current:boolean};
 type Health={publicUrl:string;listen:string;tailscale:{ready:boolean;reason:string;dnsName:string;version:string}};
 export function Setup({devices,navigate,phoneFirst=false}:{devices:Device[];navigate:(path:string)=>void;phoneFirst?:boolean}) {
  const [health,setHealth]=useState<Health|null>(null),[clients,setClients]=useState<Client[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[copied,setCopied]=useState('');
@@ -39,7 +39,7 @@ export function Setup({devices,navigate,phoneFirst=false}:{devices:Device[];navi
  <button className="button" onClick={()=>navigate('/devices')}>{t("管理AI执行设备")}</button><button className="button" onClick={()=>navigate('/projects')}>{t("管理项目")}</button></section>}
  <section className="settings-card"><h2>{t("已登录的手机与浏览器")}</h2><p>{t("查看哪些手机和浏览器登录过。撤销登录后，它需要重新扫码才能访问；电脑上正在运行的 AI 任务会继续。")}</p>
  {clients.length===0&&<p>{t("还没有浏览器登录记录。")}</p>}
- {clients.map(c=><div className="setup-client" key={c.id}><strong>{c.name}{c.current?t(" · 当前浏览器"):''}</strong><p>{t("最近使用：{0}", { 0: Date.parse(c.lastSeen)>0?new Date(c.lastSeen).toLocaleString():t("旧版未记录") })}<br/>{t("登录到期：{0}", { 0: new Date(c.expiresAt).toLocaleString() })}</p><div className="button-row"><button className="button" disabled={busy} onClick={()=>{const name=prompt(t("为此浏览器命名"),c.name);if(name?.trim())void act(async()=>{await api('/api/clients/'+c.id,{method:'PATCH',body:JSON.stringify({name})});await refresh()})}}>{t("改名")}</button><button className="button danger" disabled={busy} onClick={()=>{if(confirm(t("撤销「{0}」的网页登录？{1}", { 0: c.name, 1: c.current?t("你将退出当前浏览器。"):'' })))void act(async()=>{await api('/api/clients/'+c.id,{method:'DELETE'});await refresh()})}}>{t("撤销登录")}</button></div></div>)}
+ {clients.map(c=><div className="setup-client" key={c.id}><strong>{c.name}{c.current?t(" · 当前浏览器"):''}</strong><p>{t("最近使用：{0}", { 0: Date.parse(c.lastSeen)>0?new Date(c.lastSeen).toLocaleString():t("旧版未记录") })}<br/>{c.expiresAt?t("登录到期：{0}", { 0: new Date(c.expiresAt).toLocaleString() }):t("长期有效，直到退出或撤销")}</p><div className="button-row"><button className="button" disabled={busy} onClick={()=>{const name=prompt(t("为此浏览器命名"),c.name);if(name?.trim())void act(async()=>{await api('/api/clients/'+c.id,{method:'PATCH',body:JSON.stringify({name})});await refresh()})}}>{t("改名")}</button><button className="button danger" disabled={busy} onClick={()=>{if(confirm(t("撤销「{0}」的网页登录？{1}", { 0: c.name, 1: c.current?t("你将退出当前浏览器。"):'' })))void act(async()=>{await api('/api/clients/'+c.id,{method:'DELETE'});await refresh()})}}>{t("撤销登录")}</button></div></div>)}
  <p className="small">{t("旧版本未记录浏览器类型的登录显示为未知，可撤销后重新扫码。浏览器信息不是硬件身份认证。推送订阅管理仍在通知设置。")}</p></section>
  {copied&&<p role="status">{copied}</p>}
  </main>

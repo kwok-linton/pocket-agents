@@ -104,25 +104,18 @@ func (h *Hub) origin(r *http.Request) bool {
 	}
 	return u.Host == r.Host && (u.Scheme == "http" || u.Scheme == "https")
 }
-func (h *Hub) authenticated(r *http.Request) bool {
-	if b := bearer(r); b != "" && equal(config.Hash(b), config.Hash(h.Owner)) {
-		return true
-	}
-	c, e := r.Cookie("pocket_session")
-	if e != nil {
-		return false
-	}
-	var expires time.Time
-	ok := h.S.Get("auth:"+config.Hash(c.Value), &expires) == nil && time.Now().Before(expires)
-	if ok {
-		h.touchClient(r, config.Hash(c.Value), expires)
-	}
-	return ok
-}
 func (h *Hub) Handler(static http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/bootstrap", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, map[string]any{"authenticated": h.authenticated(r)})
+		ok, reason, err := h.authenticate(r)
+		if err != nil {
+			fail(w, 503, "unable to check browser login")
+			return
+		}
+		if ok {
+			h.renewBrowserCookie(w, r)
+		}
+		reply(w, map[string]any{"authenticated": ok, "reason": reason})
 	})
 	mux.HandleFunc("POST /api/login", h.login)
 	mux.HandleFunc("POST /api/login/qr/redeem", h.redeemLoginQR)
@@ -137,7 +130,10 @@ func (h *Hub) Handler(static http.Handler) http.Handler {
 	api.HandleFunc("DELETE /api/clients/{id}", h.changeClient)
 	api.HandleFunc("POST /api/logout", func(w http.ResponseWriter, r *http.Request) {
 		if c, e := r.Cookie("pocket_session"); e == nil {
-			_, _ = h.S.DB.Exec("DELETE FROM kv WHERE key=?", "auth:"+config.Hash(c.Value))
+			if _, err := h.S.DB.Exec("DELETE FROM kv WHERE key=?", "auth:"+config.Hash(c.Value)); err != nil {
+				fail(w, 503, "unable to revoke browser login")
+				return
+			}
 		}
 		http.SetCookie(w, &http.Cookie{Name: "pocket_session", Value: "", MaxAge: -1, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 		reply(w, map[string]bool{"ok": true})
@@ -174,10 +170,18 @@ func (h *Hub) Handler(static http.Handler) http.Handler {
 			fail(w, 403, "origin rejected")
 			return
 		}
-		if !h.authenticated(r) {
-			fail(w, 401, "owner authentication required")
+		ok, reason, err := h.authenticate(r)
+		if err != nil {
+			fail(w, 503, "unable to check browser login")
 			return
 		}
+		if !ok {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			reply(w, map[string]any{"error": "owner authentication required", "reason": reason})
+			return
+		}
+		h.renewBrowserCookie(w, r)
 		api.ServeHTTP(w, r)
 	}))
 	mux.Handle("/", static)
@@ -208,11 +212,11 @@ func (h *Hub) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := config.Random()
-	if e := h.S.Put("auth:"+config.Hash(token), time.Now().Add(30*24*time.Hour)); e != nil {
+	if e := h.S.Put("auth:"+config.Hash(token), browserLogin{Persistent: true}); e != nil {
 		fail(w, 500, e.Error())
 		return
 	}
-	h.touchClient(r, config.Hash(token), time.Now().Add(30*24*time.Hour))
+	h.touchClient(r, config.Hash(token), nil)
 	h.sessionCookie(w, r, token)
 	reply(w, map[string]bool{"authenticated": true})
 }

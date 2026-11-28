@@ -47,3 +47,25 @@ URL 参数不会传给 CLI，不能指定命令、数据目录或跳转地址。
 2026-10-17 已实测启动应用后 Chrome 显示已登录 /setup 与二维码生成按钮。
 内置浏览器的自动化安全策略阻止了自定义协议导航，因此网页点击唤起尚未端到端确认；
 用户可直接双击已安装应用。正式分发仍需应用签名/公证及公开安装包。
+
+
+## Persistent browser login
+
+Browser logins no longer expire after 30 days. Both token and QR login create a
+persistent server grant, valid until logout or explicit browser-access revocation.
+A still-valid legacy login becomes persistent on its next authenticated request;
+expired and revoked grants are not restored. Browser management displays durable
+logins without an expiry date.
+
+Authenticated HTTP responses renew the HttpOnly, SameSite cookie for 400 days,
+within the [documented browser cookie limit](https://developer.chrome.com/blog/cookie-max-age-expires/).
+The server grant has no deadline, but browsers can clear login data independently;
+clearing website data or returning after the browser has discarded its cookie
+requires signing in again. No bearer token is stored in localStorage.
+
+The login screen explains known legacy expiry, invalid/revoked credentials,
+missing browser data after a previous login, and explicit logout. When neither a
+cookie nor the non-secret previous-login marker exists, it reports that this
+browser is not signed in without guessing why. Network or authentication-storage
+failures remain retryable connection failures, not sign-outs. Five-minute,
+single-use QR codes remain separate from the lifetime of an established login.
