@@ -18,5 +18,9 @@ live HTTP 401 and expired QR feedback. One existing 500ms takeover fixture timed
 out in the first private full run; the unchanged isolated fixture and full rerun
 passed. Physical-phone login retention over time has not been verified.
 
-Deployment: local controller update follows the existing persistent signing and
-service-install workflow. No native agent session was used for auth testing.
+Deployed to the local controller with the existing persistent signing identity.
+Live HTTPS checks verified persistent login, cookie renewal, logout and revocation;
+both execution devices reconnected, all pre-update native execution identities
+were retained, the native environment was unchanged, and served UI bytes matched
+the build. No native agent session was used for auth testing. Physical-phone
+retention over time remains unverified.
