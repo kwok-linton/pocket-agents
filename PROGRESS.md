@@ -1,5 +1,11 @@
 # Change notes
 
+## Start a chat with photos and files
+
+The first message can contain photos or files with or without text. The composer previews common images and lets the user remove attachments before sending. Uploads use the device and directory selected at submission. A failed upload keeps the draft for retry. The native session starts only after all selected files have uploaded.
+
+Both editions passed make check. An isolated HTTP and WebSocket integration test delivered a PNG in the initial create request to a recording provider. Chinese and English 390px Chrome checks covered selection, removal, upload limits, partial failure, retry in a different workspace, duplicate taps, navigation during upload, unknown results, and a text-only message. Physical phones and model responses were not tested. The running controller has not been updated.
+
 ## Persistent browser login and visible recovery
 
 Removed the fixed 30-day browser-login deadline. Token and one-time QR logins now

@@ -530,6 +530,7 @@ export const en: Record<string, string> = {
   "浏览": "Browse",
   "浏览器不支持此识别语言，请使用键盘语音输入。": "Your browser doesn't support this recognition language. Use your keyboard's voice input.",
   "添加图片或文件": "Add image or file",
+  "「{0}」上传失败，会话尚未创建。{1}": "Couldn’t upload “{0}”. The chat hasn’t been created. {1}",
   "添加项目": "Add project",
   "版本未知": "Unknown version",
   "状态待确认": "Unconfirmed",

@@ -1,9 +1,9 @@
 import { t } from "./i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { maxAttachmentBytes, maxAttachments, uploadAttachment } from "./attachment-upload";
 
 type Entry = { name: string; path: string; size: number; directory: boolean };
-const maximum = 8 * 1024 * 1024;
 
 export function SessionFiles({ sessionId, cwd, online, count, onBusy, onAttach }: {
   sessionId: string; cwd: string; online: boolean; count: number; onBusy: (busy: boolean) => void; onAttach: (path: string) => void;
@@ -45,18 +45,15 @@ export function SessionFiles({ sessionId, cwd, online, count, onBusy, onAttach }
   useEffect(() => { if (open && online) void load(); }, [open, path, online, sessionId]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   async function upload(file: File) {
-    if (file.size > maximum) { setError(t("每个附件最多 8 MiB")); return; }
+    if (file.size > maxAttachmentBytes) { setError(t("每个附件最多 8 MiB")); return; }
     try {
-      const entry = await api<Entry>(`${base}/files?name=${encodeURIComponent(file.name)}&uploadId=${crypto.randomUUID()}`, {
-        method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" },
-      });
-      onAttach(`${cwd.replace(/\/$/, "")}/${entry.path}`);
+      onAttach(await uploadAttachment({ sessionId, cwd }, file));
     } catch (e) { setError(t("附件未能加入消息，请检查设备连接后重新选择。此操作未发送消息。")); }
   }
   async function uploadFiles(selected: FileList | null) {
     if (!selected?.length) return;
     const files = Array.from(selected);
-    if (files.length + count > 8) { setError(t("每条消息最多 8 个附件，请减少选择后重试")); return; }
+    if (files.length + count > maxAttachments) { setError(t("每条消息最多 8 个附件，请减少选择后重试")); return; }
     setMenu(false); setBusy(true); onBusy(true); setError("");
     try {
       for (let i = 0; i < files.length; i++) {
@@ -89,9 +86,9 @@ export function SessionFiles({ sessionId, cwd, online, count, onBusy, onAttach }
       onClick={e => { const r=e.currentTarget.getBoundingClientRect(); if(backdropDown.current && e.target===e.currentTarget && (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom)) setMenu(false); backdropDown.current=false; }}>
       <header className="attachment-sheet-heading"><strong>{t("添加附件")}</strong><button type="button" className="attachment-sheet-close" aria-label={t("关闭附件面板")} onClick={() => setMenu(false)}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg></button></header>
       <div className="attachment-sources">
-        <button type="button" disabled={count >= 8} onClick={() => { photos.current?.click(); setMenu(false); }}><span className="attachment-source-icon"><QuickIcon kind="image" /></span><span>{t("照片 / 拍照")}</span></button>
-        <button type="button" disabled={count >= 8} onClick={() => { picker.current?.click(); setMenu(false); }}><span className="attachment-source-icon"><QuickIcon kind="file" /></span><span>{t("选择文件")}</span></button>
-        <button type="button" disabled={count >= 8} onClick={() => { setOpen(true); setMenu(false); }}><span className="attachment-source-icon"><QuickIcon kind="folder" /></span><span>{t("项目文件")}</span></button>
+        <button type="button" disabled={count >= maxAttachments} onClick={() => { photos.current?.click(); setMenu(false); }}><span className="attachment-source-icon"><QuickIcon kind="image" /></span><span>{t("照片 / 拍照")}</span></button>
+        <button type="button" disabled={count >= maxAttachments} onClick={() => { picker.current?.click(); setMenu(false); }}><span className="attachment-source-icon"><QuickIcon kind="file" /></span><span>{t("选择文件")}</span></button>
+        <button type="button" disabled={count >= maxAttachments} onClick={() => { setOpen(true); setMenu(false); }}><span className="attachment-source-icon"><QuickIcon kind="folder" /></span><span>{t("项目文件")}</span></button>
       </div>
       <small>{t("最多 8 个附件 · 每个 8 MiB")}</small>
     </dialog>
@@ -107,10 +104,10 @@ export function SessionFiles({ sessionId, cwd, online, count, onBusy, onAttach }
       {entries.map((entry) => <div key={entry.path} className="file-row">
         {entry.directory ? <button onClick={() => setPath(entry.path)}>📁 {entry.name}</button> : <>
           <span>{entry.name} <small>({Math.ceil(entry.size / 1024)} KB)</small></span>
-          {entry.size <= maximum && <>
+          {entry.size <= maxAttachmentBytes && <>
             <a href={`${base}/file?path=${encodeURIComponent(entry.path)}`} download={entry.name}>{t("下载")}</a>
             {/\.(png|jpe?g|webp)$/i.test(entry.name) && <button disabled={busy} onClick={() => void showImage(entry)}>{t("查看图片")}</button>}
-            <button disabled={count >= 8 || busy} onClick={() => onAttach(`${cwd.replace(/\/$/, "")}/${entry.path}`)}>{t("加入消息")}</button>
+            <button disabled={count >= maxAttachments || busy} onClick={() => onAttach(`${cwd.replace(/\/$/, "")}/${entry.path}`)}>{t("加入消息")}</button>
           </>}
         </>}
       </div>)}

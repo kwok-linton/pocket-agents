@@ -819,6 +819,9 @@ label > select {
   margin-top: 9px;
 }
 .form-section {
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
   padding: 26px;
   border-bottom: 1px solid #2a3c2e;
 }
@@ -956,6 +959,13 @@ label > select {
 }
 .creation-form label + textarea {
   margin-top: 8px;
+}
+.first-message-pickers {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.first-message-pickers .button {
+  min-height: 44px;
 }
 .advanced {
   margin-top: 18px;

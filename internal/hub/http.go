@@ -153,6 +153,7 @@ func (h *Hub) Handler(static http.Handler) http.Handler {
 	api.HandleFunc("POST /api/actions", h.action)
 	api.HandleFunc("GET /api/actions/{id}", h.actionResult)
 	api.HandleFunc("POST /api/devices/{id}/directories", h.directories)
+	api.HandleFunc("POST /api/devices/{device}/files", h.fileWrite)
 	api.HandleFunc("POST /api/pairing", h.pairing)
 	api.HandleFunc("GET /api/candidates", h.candidates)
 	api.HandleFunc("GET /api/events/ws", h.eventWS)

@@ -13,16 +13,23 @@ import (
 	"pocketagents/internal/workspacefiles"
 )
 
-func (h *Hub) sessionFileRPC(w http.ResponseWriter, r *http.Request, kind string, v workspacefiles.Request) (core.Wire, bool) {
-	s, ok := h.getSession(r.PathValue("id"))
-	if !ok {
-		fail(w, 404, "session not found")
-		return core.Wire{}, false
+func (h *Hub) workspaceFileRPC(w http.ResponseWriter, r *http.Request, kind string, v workspacefiles.Request) (core.Wire, bool) {
+	node := r.PathValue("device")
+	if node == "" {
+		s, ok := h.getSession(r.PathValue("id"))
+		if !ok {
+			fail(w, 404, "session not found")
+			return core.Wire{}, false
+		}
+		node, v.Cwd = s.NodeID, s.Cwd
+	} else {
+		// A first-message upload precedes the session. The selected node
+		// validates the directory against its configured roots before writing.
+		v.Cwd = r.URL.Query().Get("cwd")
 	}
-	v.Cwd = s.Cwd
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	result, err := h.RPC(ctx, s.NodeID, kind, v)
+	result, err := h.RPC(ctx, node, kind, v)
 	if err != nil {
 		fail(w, 502, err.Error())
 		return result, false
@@ -30,7 +37,7 @@ func (h *Hub) sessionFileRPC(w http.ResponseWriter, r *http.Request, kind string
 	return result, true
 }
 func (h *Hub) filesList(w http.ResponseWriter, r *http.Request) {
-	result, ok := h.sessionFileRPC(w, r, "files_list", workspacefiles.Request{Path: r.URL.Query().Get("path")})
+	result, ok := h.workspaceFileRPC(w, r, "files_list", workspacefiles.Request{Path: r.URL.Query().Get("path")})
 	if ok {
 		reply(w, result.Data)
 	}
@@ -44,14 +51,14 @@ func (h *Hub) fileWrite(w http.ResponseWriter, r *http.Request) {
 		fail(w, 413, "attachment exceeds 8 MiB or upload interrupted")
 		return
 	}
-	result, ok := h.sessionFileRPC(w, r, "files_write", workspacefiles.Request{ID: r.URL.Query().Get("uploadId"), Name: r.URL.Query().Get("name"), Content: b})
+	result, ok := h.workspaceFileRPC(w, r, "files_write", workspacefiles.Request{ID: r.URL.Query().Get("uploadId"), Name: r.URL.Query().Get("name"), Content: b})
 	if ok {
 		reply(w, result.Data)
 	}
 }
 func (h *Hub) fileRead(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Query().Get("path")
-	result, ok := h.sessionFileRPC(w, r, "files_read", workspacefiles.Request{Path: path})
+	result, ok := h.workspaceFileRPC(w, r, "files_read", workspacefiles.Request{Path: path})
 	if !ok {
 		return
 	}

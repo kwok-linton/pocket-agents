@@ -24,6 +24,7 @@ import { restoreDraft, settleDraft, type PendingDraft } from "./send-draft";
 import { MessageFiles } from "./message-files";
 import { AttachmentPreview } from "./attachment-preview";
 import { SessionFiles } from "./session-files";
+import { FirstMessageFiles, useFirstMessageFiles } from "./first-message-files";
 import { transcriptGroups, internalLabel } from "./transcript";
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 // The Markdown stack is about a third of the bundle and only conversations use
@@ -2591,6 +2592,10 @@ function NewSession({
     [error, setError] = useState(""),
     [picking, setPicking] = useState(false),
     [name, setName] = useState("");
+  const attachments = useFirstMessageFiles();
+  const submission = useRef<AbortController | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  useEffect(() => () => submission.current?.abort(), []);
   const [modelChoice,setModelChoice] = useState<ModelChoice>({model:"",effort:""});
  useEffect(()=>setModelChoice({model:"",effort:""}),[node,provider,profile]);
  const directoryOperation = useRef(latestOperation());
@@ -2607,6 +2612,8 @@ function NewSession({
   const diagnostics =
     device?.diagnostics?.filter((d) => d.provider === provider) || [];
   const diagnostic = diagnostics.find((d) => d.profile === profile);
+  const canCreate = !submitting && !busy && !blocked && !picking && device?.online &&
+    !!cwd.trim() && (!!text.trim() || attachments.files.length > 0) && diagnostic?.capabilities.create;
   useEffect(() => {
     writeLocal("create-draft", text);
   }, [text]);
@@ -2679,32 +2686,33 @@ function NewSession({
         className="creation-form"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (
-            busy ||
-            blocked ||
-            directoryOperation.current.pending ||
-            !device?.online ||
-            !cwd.trim() ||
-            !text.trim() ||
-            !diagnostic?.capabilities.create
-          )
-            return;
-          const result = await execute({
-            nodeId: node,
-            provider,
-            profile,
-            kind: "create",
-            model: modelChoice.model || undefined, effort: modelChoice.effort || undefined,
-            cwd,
-            text,
-          });
-          if (result?.status === "accepted") {
-            setText("");
-            writeLocal("create-draft", "");
+          if (!canCreate || submission.current || directoryOperation.current.pending) return;
+          const controller = new AbortController();
+          submission.current = controller;
+          setSubmitting(true);
+          setError("");
+          try {
+            const files = await attachments.upload(node, cwd, controller.signal);
+            if (controller.signal.aborted) return;
+            const result = await execute({
+              nodeId: node, provider, profile, kind: "create", cwd, text,
+              files: files.length ? files : undefined,
+              model: modelChoice.model || undefined, effort: modelChoice.effort || undefined,
+            });
+            if (result?.status === "accepted") {
+              setText("");
+              attachments.setFiles([]);
+              writeLocal("create-draft", "");
+            }
+          } catch (err) {
+            if (!controller.signal.aborted) setError((err as Error).message);
+          } finally {
+            submission.current = null;
+            if (!controller.signal.aborted) setSubmitting(false);
           }
         }}
       >
-        <section className="form-section">
+        <fieldset className="form-section" disabled={submitting}>
           <div className="step-title">
             <span>01</span>
             <h2>{t("选择AI执行设备")}</h2>
@@ -2737,8 +2745,8 @@ function NewSession({
                 </button>
               ))}
           </div>
-        </section>
-        <section className="form-section">
+        </fieldset>
+        <fieldset className="form-section" disabled={submitting}>
           <div className="step-title">
             <span>02</span>
             <h2>{t("选择工作目录")}</h2>
@@ -2840,8 +2848,8 @@ function NewSession({
           )}
           <p className="field-hint">
             {t("仅可在节点配置的工作根目录中创建。目录失效时会明确报错。")}</p>
-        </section>
-        <section className="form-section">
+        </fieldset>
+        <fieldset className="form-section" disabled={submitting}>
           <div className="step-title">
             <span>03</span>
             <h2>{t("选择 Agent，写下任务")}</h2>
@@ -2875,8 +2883,9 @@ function NewSession({
             placeholder={t("让我们从什么开始？")}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            required
+            required={!attachments.files.length}
           />
+          <FirstMessageFiles draft={attachments} />
           <details className="advanced">
             <summary>{t("高级选项")}</summary>
             <label>
@@ -2898,7 +2907,7 @@ function NewSession({
             <p className="field-hint">
               {t("沿用节点上的 CLI 配置、认证和项目权限。不会自动跳过原生审批。")}</p>
           </details>
-        </section>
+        </fieldset>
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -2917,17 +2926,9 @@ function NewSession({
         )}
         <button
           className="button primary create-submit"
-          disabled={
-            busy ||
-            blocked ||
-            picking ||
-            !device?.online ||
-            !cwd.trim() ||
-            !text.trim() ||
-            !diagnostic?.capabilities.create
-          }
+          disabled={!canCreate}
         >
-          {busy ? t("正在提交…") : t("创建原生会话")}
+          {submitting || busy ? t("正在提交…") : t("创建原生会话")}
           <Icon name="arrow" />
         </button>
       </form>
