@@ -1,5 +1,11 @@
 # Change notes
 
+## Sending to Claude when attachment is slow
+
+Pocket waits for the first terminal screen before accepting input on a new or reused connection. If the native session list is temporarily unavailable or omits the original worker, Pocket retries the lookup once within a bounded time. Sending requires a matching session, background job and process generation. A confirmed change stops the action immediately.
+
+The full checks passed. Regression tests cover delayed readiness, failed lookups, historical workers, replacement workers and single delivery. A separate Claude session on the updated local controller recorded one user message and replied with the expected code. Physical phone access remains unverified.
+
 ## Start a chat with photos and files
 
 The first message can contain photos or files with or without text. The composer previews common images and lets the user remove attachments before sending. Uploads use the device and directory selected at submission. A failed upload keeps the draft for retry. The native session starts only after all selected files have uploaded.

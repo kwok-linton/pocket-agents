@@ -56,6 +56,7 @@ func TestLiveRenameUsesExistingTerminalAndNativeConfirmation(t *testing.T) {
 	}
 	id := executionID(owner)
 	p.attachments[id] = &attachment{file: f, cmd: &exec.Cmd{}, output: []byte("─\r\n❯\r\n─\r\n")}
+	markAttachmentReady(p.attachments[id])
 	path := filepath.Join(dir, "history.jsonl")
 	os.WriteFile(path, []byte("{\"type\":\"custom-title\",\"customTitle\":\"New name\"}\n"), 0600)
 	r, err := p.renameLive(context.Background(), core.Action{ID: "rename", NativeID: owner.SessionID, ExecutionID: id}, owner, path, "New name")

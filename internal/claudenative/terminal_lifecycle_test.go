@@ -14,6 +14,11 @@ import (
 	"pocketagents/internal/core"
 )
 
+func markAttachmentReady(a *attachment) {
+	a.ready = make(chan struct{})
+	a.once.Do(func() { close(a.ready) })
+}
+
 func terminalFixture(t *testing.T) (*Provider, agent, *attachment) {
 	t.Helper()
 	dir := t.TempDir()
@@ -36,6 +41,7 @@ func terminalFixture(t *testing.T) (*Provider, agent, *attachment) {
 	}
 	generation := executionID(owner)
 	att := &attachment{terminalID: "view", file: f, cmd: &exec.Cmd{}, output: []byte("idle input")}
+	markAttachmentReady(att)
 	p.attachments[generation] = att
 	return p, owner, att
 }

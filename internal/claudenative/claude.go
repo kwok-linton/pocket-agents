@@ -542,6 +542,11 @@ func (p *Provider) Execute(ctx context.Context, a core.Action) (core.Result, err
 			}
 			return r, errors.New("Terminal connection ended or changed; reconnect explicitly before sending.")
 		}
+		if a.Kind == "terminal_input" {
+			if _, err := att.waitReady(ctx); err != nil {
+				return r, err
+			}
+		}
 	} else {
 		att, e = p.attach(ctx, *current, id)
 		if e != nil {
@@ -549,21 +554,11 @@ func (p *Provider) Execute(ctx context.Context, a core.Action) (core.Result, err
 		}
 	}
 
-	// Attaching may race a native supervisor restart. Never deliver a stale
-	// action to the process that happens to replace its target.
-	verified := false
-	if fresh, err := p.agents(ctx); err == nil {
-		for _, v := range fresh {
-			if v.SessionID == a.NativeID && executionID(v) == id {
-				verified = true
-				copy := v
-				current = &copy
-				break
-			}
-		}
-	}
-	if !verified {
-		return r, errors.New("native execution changed while attaching; refresh before sending")
+	// A read error is inconclusive. Retry only the lookup, before writing any
+	// input, and never redirect this action to a replacement worker.
+	current, e = p.verifyAttachedOwner(ctx, *current, id)
+	if e != nil {
+		return r, e
 	}
 	a.TerminalID = att.terminalID
 	switch a.Kind {
@@ -867,6 +862,44 @@ func (p *Provider) start(ctx context.Context, a core.Action) (core.Result, error
 	r.Message = "Native launch returned a background ID, but reconciliation is pending. Do not retry creation."
 	return r, nil
 }
+
+func (p *Provider) verifyAttachedOwner(ctx context.Context, owner agent, generation string) (*agent, error) {
+	// An individual native listing has a 12s timeout. Bound both attempts
+	// together so a slow supervisor doesn't use two full timeout windows.
+	lookupCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	for range 2 {
+		if lookupCtx.Err() != nil {
+			break
+		}
+		rows, err := p.agents(lookupCtx)
+		if err != nil {
+			continue
+		}
+		changed := false
+		for _, v := range rows {
+			if v.SessionID != owner.SessionID {
+				continue
+			}
+			liveID := executionID(v)
+			if liveID == "" {
+				continue // Historical row, or the process couldn't be inspected.
+			}
+			if liveID == generation && v.Kind == owner.Kind && v.ID == owner.ID {
+				if lookupCtx.Err() == nil {
+					return &v, nil
+				}
+				break
+			}
+			changed = true
+		}
+		if changed || executionExited(owner.SessionID, generation) {
+			return nil, errors.New("native execution changed while attaching; refresh before sending")
+		}
+	}
+	return nil, errors.New("Could not verify the running Claude session. No input was sent. Please try again.")
+}
+
 func (p *Provider) attach(ctx context.Context, a agent, id string) (*attachment, error) {
 	size := desktopTerminalSize(ctx, p.profile.Binary, a)
 	if old := p.attachments[id]; old != nil {
@@ -874,7 +907,10 @@ func (p *Provider) attach(ctx context.Context, a agent, id string) (*attachment,
 		dead := old.dead
 		old.mu.Unlock()
 		if !dead {
-			return old, old.resize(size)
+			if err := old.resize(size); err != nil {
+				return nil, err
+			}
+			return old.waitReady(ctx)
 		}
 		delete(p.attachments, id)
 	}
@@ -935,18 +971,23 @@ func (p *Provider) attach(ctx context.Context, a agent, id string) (*attachment,
 		defer cancel()
 		_, _ = p.finishNativeExit(cleanup, a, id, at.exitInput.submittedAt(), clientErr)
 	}()
+	return at.waitReady(ctx)
+}
+
+func (a *attachment) waitReady(ctx context.Context) (*attachment, error) {
 	select {
-	case <-at.ready:
+	case <-a.ready:
 	case <-ctx.Done():
 		return nil, ctx.Err()
-	case <-time.After(8 * time.Second):
+	case <-time.After(12 * time.Second):
 		return nil, errors.New("native terminal is not ready; open terminal to inspect; no input sent")
 	}
-	if !at.connected() {
+	if !a.connected() {
 		return nil, errors.New("Terminal connection ended or changed; reconnect explicitly before sending.")
 	}
-	return at, nil
+	return a, nil
 }
+
 func (a *attachment) write(b []byte) (int, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

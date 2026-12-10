@@ -36,6 +36,7 @@ func TestOversizedTerminalAnswerDoesNotConsumePendingRequest(t *testing.T) {
 		t.Fatal("fixture owner generation unavailable")
 	}
 	p.attachments[generation] = &attachment{terminalID: "fixture-terminal", file: output, cmd: &exec.Cmd{}}
+	markAttachmentReady(p.attachments[generation])
 	request := p.terminalRequest(generation)
 	a := core.Action{ID: "oversized-answer-fixture", Kind: "terminal_input", TerminalID: "fixture-terminal", NativeID: owner.SessionID, ExecutionID: generation, RequestID: request, Text: strings.Repeat("x", 64*1024) + "\r"}
 	if _, err = p.Execute(context.Background(), a); err == nil || !strings.Contains(err.Error(), "64 KiB") {

@@ -169,6 +169,7 @@ export const zhFromServer: Record<string, string> = {
   "native delete: ": "原生删除：",
   "native dialog is waiting; respond using terminal controls first": "原生对话框正在等待，请先用终端操作回应",
   "native execution changed before delivery": "送达前原生实例已变化",
+  "Could not verify the running Claude session. No input was sent. Please try again.": "暂时无法确认 Claude 会话状态，本次操作未发送，请重试。",
   "native execution changed while attaching; refresh before sending": "附着过程中原生实例已变化，请刷新后再发送",
   "native history working directory mismatch": "原生历史的工作目录不一致",
   "native hook messaging context unavailable": "原生 hook 消息上下文不可用",
